@@ -1,6 +1,6 @@
 import { Playlist, PlaylistTrack } from "../../types/playlist.types";
 import { CreatePlaylistRequest, IAudioProvider, TrackSearchResult } from "./audio-provider.interface";
-import { authClient } from "@/lib/auth-client";
+import { fetchMusicAccessToken } from "./music-token";
 
 const API_URL = "https://openapi.tidal.com/v2/";
 
@@ -14,11 +14,6 @@ type TidalTrack = {
 };
 
 export class Tidal implements IAudioProvider {
-  accountId: string | null = null;
-  private ready: Promise<void>;
-  constructor() {
-    this.ready = this.getAccount();
-  }
   playback(trackId: string): Promise<void> {
     throw new Error("Tidal playback not yet implemented.");
   }
@@ -376,25 +371,7 @@ export class Tidal implements IAudioProvider {
     );
   };
 
-  private getToken = async () => {
-    await this.ready;
-    const res = await authClient.getAccessToken({
-      accountId: this.accountId,
-      providerId: "tidal",
-    });
-    return res.data.accessToken;
-  };
-
-  private async getAccount() {
-    try {
-      const { data: accounts } = await authClient.listAccounts();
-
-      const account = accounts?.find((account: any) => account.providerId === "tidal");
-      this.accountId = account.accountId;
-    } catch (e: any) {
-      console.log(e);
-    }
-  }
+  private getToken = () => fetchMusicAccessToken("tidal");
 
   // TIDAL's spec doesn't declare style/explode for array filters, so per the
   // OpenAPI default (form, explode=true) send repeated keys: filter[id]=a&filter[id]=b

@@ -1,11 +1,17 @@
 export const MUSIC_PROVIDERS = ["spotify", "tidal", "apple_music"] as const;
 export type MusicProvider = (typeof MUSIC_PROVIDERS)[number];
 
+export const MUSIC_PROVIDER_LABELS: Record<MusicProvider, string> = {
+  spotify: "Spotify",
+  tidal: "Tidal",
+  apple_music: "Apple Music",
+};
+
 export const AUTH_PROVIDERS = ["credential", "apple", "spotify", "tidal"] as const;
 export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
 
 /**
- * Login providers whose login also grants music library access.
+ * Login providers that also grant music library access.
  */
 export const AUTH_TO_MUSIC_PROVIDER: Partial<Record<AuthProvider, MusicProvider>> = {
   spotify: "spotify",
@@ -14,6 +20,10 @@ export const AUTH_TO_MUSIC_PROVIDER: Partial<Record<AuthProvider, MusicProvider>
 
 export function toMusicProvider(authProvider: string | null | undefined): MusicProvider | null {
   return AUTH_TO_MUSIC_PROVIDER[authProvider as AuthProvider] ?? null;
+}
+
+export function isLoginMusicProvider(provider: MusicProvider): boolean {
+  return Object.values(AUTH_TO_MUSIC_PROVIDER).includes(provider);
 }
 
 export interface Track {

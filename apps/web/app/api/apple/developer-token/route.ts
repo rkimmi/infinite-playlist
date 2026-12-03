@@ -1,7 +1,7 @@
 import { createDeveloperToken } from "@/lib/apple/developer-token";
+import { withSession } from "@/lib/api/with-session";
 
-// TODO Auth: Gate route by authenticated session
-export function GET() {
+export const GET = withSession(() => {
   try {
     const { token, expiresAt } = createDeveloperToken();
     return Response.json({ token, expiresAt });
@@ -11,4 +11,4 @@ export function GET() {
       err instanceof Error ? err.message : "apple music unknown error";
     return Response.json({ error: message }, { status: 500 });
   }
-}
+});

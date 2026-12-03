@@ -1,7 +1,6 @@
 import { Playlist, PlaylistTrack } from "../../types/playlist.types";
 import { IAudioProvider, TrackSearchResult, CreatePlaylistRequest } from "./audio-provider.interface";
-
-import { authClient } from "@/lib/auth-client";
+import { fetchMusicAccessToken } from "./music-token";
 
 const API_URL = "https://api.spotify.com/v1";
 
@@ -15,12 +14,6 @@ type SpotifyTrack = {
 };
 
 export class Spotify implements IAudioProvider {
-  accountId: string | null = null;
-  private ready: Promise<void>;
-  constructor() {
-    this.ready = this.getAccount();
-  }
-
   playback(trackId: string): Promise<void> {
     throw new Error("Spotify playback not implemented.");
   }
@@ -149,25 +142,7 @@ export class Spotify implements IAudioProvider {
     return ;
   }
 
-  private async getAccount() {
-    try {
-      const { data: accounts } = await authClient.listAccounts();
-
-      const account = accounts?.find((account: any) => account.providerId === "spotify");
-      this.accountId = account.accountId;
-    } catch (e: any) {
-      console.log(e);
-    }
-  }
-
-  private getToken = async (): Promise<string> => {
-    await this.ready;
-    const res = await authClient.getAccessToken({
-      accountId: this.accountId,
-      providerId: "spotify",
-    });
-    return res.data.accessToken;
-  };
+  private getToken = () => fetchMusicAccessToken("spotify");
 
   private mapResults(tracks: SpotifyTrack[]): TrackSearchResult[] {
     console.log(tracks)
