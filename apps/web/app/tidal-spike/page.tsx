@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { AudioProviderFactory, CreatePlaylistRequest, TrackSearchResult } from "@/lib/services/providers";
+import { AudioProviderFactory, CreatePlaylistRequest, TrackSearchResult } from "@/lib/providers";
 
 const API_URL = "https://openapi.tidal.com/v2/";
 
@@ -26,7 +26,7 @@ export default function TidalSpikePage() {
     const playlist: CreatePlaylistRequest = {
       name: "mixtaped spike " + Date.now(),
       trackIds: [],
-      description: "Created from spotify spike",
+      description: "",
     };
     const id = await tidal.createPlaylist(playlist);
     if (id) setPlaylistId(id);

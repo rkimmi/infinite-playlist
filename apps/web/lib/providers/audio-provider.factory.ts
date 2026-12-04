@@ -1,6 +1,6 @@
-import { Spotify } from "./spotify";
-import { Tidal } from "./tidal";
-import { AppleMusic } from "./apple-music";
+import { Spotify } from "./spotify/spotify";
+import { Tidal } from "./tidal/tidal";
+import { AppleMusic } from "./apple-music/apple-music";
 import type { MusicProvider } from "@infinite-playlist/shared-types";
 import { IAudioProvider } from "./audio-provider.interface";
 

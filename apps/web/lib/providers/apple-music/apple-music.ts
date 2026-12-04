@@ -1,56 +1,21 @@
-import { Playlist, PlaylistTrack } from "../../types/playlist.types";
-import { IAudioProvider, TrackSearchResult, CreatePlaylistRequest } from "./audio-provider.interface";
-import { fetchMusicAccessToken } from "./music-token";
-
-// TODO: infer types
-type MusicKitInstance = {
-  authorize(): Promise<string>;
-  setQueue(options: { song: string; startPlaying?: boolean }): Promise<unknown>;
-};
-
-type MusicKitGlobal = {
-  configure(config: { developerToken: string; app: { name: string; build: string } }): Promise<MusicKitInstance>;
-  getInstance(): MusicKitInstance;
-};
-
-declare global {
-  interface Window {
-    MusicKit?: MusicKitGlobal;
-  }
-}
+import { z } from "zod";
+import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
+import { IAudioProvider, TrackSearchResult, CreatePlaylistRequest } from "../audio-provider.interface";
+import { fetchMusicAccessToken } from "../music-token";
+import {
+  AppleTrack,
+  DeveloperTokenResponse,
+  IdListResponseSchema,
+  MusicKitInstance,
+  RequestOptions,
+  SearchResponseSchema,
+  SongsResponseSchema,
+} from "./apple-music.types";
 
 const MUSICKIT_SRC = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
 
-type AppleTrack = {
-  id: string;
-  attributes: { name: string; artistName: string; isrc: string, albumName?: string };
-}
-
-/** GET /v1/catalog/{storefront}/songs */
-type SongsResponse = { data: AppleTrack[] };
-
-/** GET /v1/catalog/{storefront}/search */
-type SearchResponse = { results: { songs?: { data: AppleTrack[] } } };
-
-/** POST /v1/me/library/playlists */
-type CreatePlaylistResponse = { data: { id: string }[] };
-
-/** GET /v1/me/storefront */
-type StorefrontResponse = { data: { id: string }[] };
-
-/** GET /api/apple/developer-token */
-type DeveloperTokenResponse = { token?: string; error?: string };
-
 const API_URL = "https://api.music.apple.com";
 const DEFAULT_STOREFRONT = "us";
-
-type RequestOptions = {
-  method?: "GET" | "POST";
-  query?: Record<string, string>;
-  body?: unknown;
-  /** If true, sends the user's Music User Token, needed for /v1/me endpoints. */
-  user?: boolean;
-};
 
 export class AppleMusic implements IAudioProvider {
   private musicKit: Promise<MusicKitInstance> | null = null;
@@ -83,20 +48,20 @@ export class AppleMusic implements IAudioProvider {
 
     if (isrc) {
       // ISRC lookup goes through the songs endpoint, not search
-      const data = await this.request<SongsResponse>(`/v1/catalog/${storefront}/songs`, {
+      const data = await this.request(`/v1/catalog/${storefront}/songs`, SongsResponseSchema, {
         query: { "filter[isrc]": isrc },
       });
       return this.mapSearchResults(data.data ?? []);
     }
 
-    const data = await this.request<SearchResponse>(`/v1/catalog/${storefront}/search`, {
+    const data = await this.request(`/v1/catalog/${storefront}/search`, SearchResponseSchema, {
       query: { term: query!, types: "songs", limit: "10" },
     });
     return this.mapSearchResults(data.results?.songs?.data ?? []);
   }
 
   async createPlaylist(playlist: CreatePlaylistRequest): Promise<string> {
-    const data = await this.request<CreatePlaylistResponse>("/v1/me/library/playlists", {
+    const data = await this.request("/v1/me/library/playlists", IdListResponseSchema, {
       method: "POST",
       user: true,
       body: {
@@ -167,9 +132,13 @@ export class AppleMusic implements IAudioProvider {
     });
   }
 
-  private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  private async request<T extends z.ZodType>(
+    path: string,
+    schema: T,
+    options: RequestOptions = {},
+  ): Promise<z.infer<T>> {
     const res = await this.send(path, options);
-    return (await res.json()) as T;
+    return schema.parse(await res.json());
   }
 
   private async send(path: string, options: RequestOptions = {}): Promise<Response> {
@@ -209,7 +178,7 @@ export class AppleMusic implements IAudioProvider {
 
   /** The user's storefront, or the default when Apple Music isn't authorised. */
   private getStorefront(): Promise<string> {
-    this.storefront ??= this.request<StorefrontResponse>("/v1/me/storefront", { user: true })
+    this.storefront ??= this.request("/v1/me/storefront", IdListResponseSchema, { user: true })
       .then((data) => data.data?.[0]?.id ?? DEFAULT_STOREFRONT)
       .catch(() => {
         // Not cached, so the user's storefront is used once they authorise

@@ -1,5 +1,5 @@
 /**
- * Creates an Apple Music developer token (ES256 JWT) that identifies infinite-playlist to Apple.
+ * Creates an Apple Music developer token (ES256 JWT) that identifies mixtaped to Apple.
  * Note: NOT a apple music user token, identifies our app only.
  */
 import { createPrivateKey, sign } from "node:crypto";

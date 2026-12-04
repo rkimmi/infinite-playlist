@@ -1,9 +1,9 @@
 import type { MusicProvider } from "@infinite-playlist/shared-types";
 import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
-import { AudioProviderFactory, CreatePlaylistRequest } from "./providers";
+import { AudioProviderFactory, CreatePlaylistRequest } from "@/lib/providers";
 
 export type SyncResult = {
-  playlistId: string | null;
+  playlistId: string;
   tracks: PlaylistTrack[];
   missingTracks: PlaylistTrack[];
 };

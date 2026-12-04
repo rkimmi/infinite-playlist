@@ -1,4 +1,4 @@
-import { createDeveloperToken } from "@/lib/apple/developer-token";
+import { createDeveloperToken } from "@/lib/providers/apple-music/developer-token";
 import { withSession } from "@/lib/api/with-session";
 
 export const GET = withSession(() => {

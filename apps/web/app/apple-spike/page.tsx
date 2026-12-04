@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { AudioProviderFactory, CreatePlaylistRequest, TrackSearchResult } from "@/lib/services/providers";
+import { AudioProviderFactory, CreatePlaylistRequest, TrackSearchResult } from "@/lib/providers";
 
 export default function AppleSpikePage() {
   const [term, setTerm] = useState("daft punk");

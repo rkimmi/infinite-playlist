@@ -1,7 +1,7 @@
 import type { MusicProvider } from "@infinite-playlist/shared-types";
 
 import { authClient } from "@/lib/auth-client";
-import { AppleMusic } from "./providers/apple-music";
+import { AppleMusic } from "@/lib/providers/apple-music/apple-music";
 
 export type ProviderAuthoriser = {
   /* Loads whatever is needed to authorise the music provider */

@@ -1,5 +1,5 @@
 import type { MusicProvider } from "@infinite-playlist/shared-types";
-import { Playlist, PlaylistTrack } from "../../types/playlist.types";
+import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
 
 export type TrackSearchResult = {
   id: string;
@@ -22,7 +22,8 @@ export type UpdatePlaylistRequest = {
 
 export interface IAudioProvider {
   searchTracks(query: string | null, isrc: string | null): Promise<TrackSearchResult[]>;
-  createPlaylist(playlist: CreatePlaylistRequest): Promise<string | null>;
+  /** Creates the playlist with every track in `trackIds`, returning its provider playlist id */
+  createPlaylist(playlist: CreatePlaylistRequest): Promise<string>;
   matchTracks(tracks: PlaylistTrack[]): Promise<{ tracks: PlaylistTrack[], missingTracks: PlaylistTrack[] }>;
   updatePlaylist(id: string, playlist: Playlist): Promise<string | null>;
   addTracks(playlistId: string, trackIds: string[]): Promise<void>;

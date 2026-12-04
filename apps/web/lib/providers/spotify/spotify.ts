@@ -1,17 +1,11 @@
-import { Playlist, PlaylistTrack } from "../../types/playlist.types";
-import { IAudioProvider, TrackSearchResult, CreatePlaylistRequest } from "./audio-provider.interface";
-import { fetchMusicAccessToken } from "./music-token";
+import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
+import { IAudioProvider, TrackSearchResult, CreatePlaylistRequest } from "../audio-provider.interface";
+import { fetchMusicAccessToken } from "../music-token";
+import { chunk } from "@/lib/utils/chunk";
+import { SpotifyPlaylistResponseSchema, SpotifySearchResponseSchema, SpotifyTrack } from "./spotify.types";
 
 const API_URL = "https://api.spotify.com/v1";
-
-// TODO contract testing
-type SpotifyTrack = {
-  id: string;
-  name: string;
-  external_ids: { isrc: string };
-  artists?: { name: string }[];
-  album?: { name: string };
-};
+const MAX_TRACKS_PER_ADD = 100;
 
 export class Spotify implements IAudioProvider {
   playback(trackId: string): Promise<void> {
@@ -37,10 +31,10 @@ export class Spotify implements IAudioProvider {
         console.error(await response.json().catch(() => response.statusText));
         return [];
       }
-      const { tracks } = await response.json();
+      const { tracks } = SpotifySearchResponseSchema.parse(await response.json());
       if (!tracks) return [];
       // TODO handle fetch + append remaining results
-      const hasMoreResults = tracks.items?.length < tracks.total;
+      const hasMoreResults = tracks.items.length < tracks.total;
       const nextUrl = hasMoreResults ? tracks.next : null;
       const songs = this.mapResults(tracks.items);
       console.log("next page results?: " + nextUrl);
@@ -51,11 +45,10 @@ export class Spotify implements IAudioProvider {
     }
   }
 
-  async createPlaylist(playlistReq: CreatePlaylistRequest): Promise<string | null> {
+  async createPlaylist(playlistReq: CreatePlaylistRequest): Promise<string> {
     const token = await this.getToken();
 
-    // TODO contract testing, type response SpotifyPlaylistResponse
-    const playlist = await fetch(`${API_URL}/me/playlists`, {
+    const res = await fetch(`${API_URL}/me/playlists`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -68,14 +61,15 @@ export class Spotify implements IAudioProvider {
       }),
     });
 
-    const { id: spotifyPlaylistId } = await playlist.json().catch((err) => {
-      console.error(err);
-      return null;
-    });
+    if (!res.ok) {
+      console.error(await res.json().catch(() => res.statusText));
+      throw new Error(`Spotify: Failed to create playlist (${res.status})`);
+    }
 
-    if (playlistReq.trackIds.length) await this.addTracks(spotifyPlaylistId, playlistReq.trackIds);
+    const { id } = SpotifyPlaylistResponseSchema.parse(await res.json());
 
-    return spotifyPlaylistId;
+    await this.addTracks(id, playlistReq.trackIds);
+    return id;
   }
 
   async updatePlaylist(id: string, playlist: Playlist): Promise<string> {
@@ -117,29 +111,24 @@ export class Spotify implements IAudioProvider {
   }
 
   public async addTracks(playlistId: string, trackIds: string[]): Promise<void> {
-    const token = await this.getToken()
-    const spotifyUris = trackIds.map(id => `spotify:track:${id}`);
-    console.log(spotifyUris)
+    const token = await this.getToken();
 
-    const res = await fetch(`${API_URL}/playlists/${playlistId}/items`, {
+    for (const ids of chunk(trackIds, MAX_TRACKS_PER_ADD)) {
+      const res = await fetch(`${API_URL}/playlists/${playlistId}/items`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          uris: [...spotifyUris],
-          // TODO handle insert position
-          position: 0
-        }),
-    });
+        body: JSON.stringify({ uris: ids.map((id) => `spotify:track:${id}`) }),
+        // TODO handle position for new tracks
+      });
 
-    if (!res.ok) {
-      console.error(await res.json().catch(() => res.statusText))
-      throw new Error("Spotify: Failed to add tracks to playlist");
+      if (!res.ok) {
+        console.error(await res.json().catch(() => res.statusText));
+        throw new Error("Spotify: Failed to add tracks to playlist");
+      }
     }
-
-    return ;
   }
 
   private getToken = () => fetchMusicAccessToken("spotify");

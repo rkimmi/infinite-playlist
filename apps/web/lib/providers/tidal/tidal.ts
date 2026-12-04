@@ -1,17 +1,21 @@
-import { Playlist, PlaylistTrack } from "../../types/playlist.types";
-import { CreatePlaylistRequest, IAudioProvider, TrackSearchResult } from "./audio-provider.interface";
-import { fetchMusicAccessToken } from "./music-token";
+import { z } from "zod";
+import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
+import { CreatePlaylistRequest, IAudioProvider, TrackSearchResult } from "../audio-provider.interface";
+import { fetchMusicAccessToken } from "../music-token";
+import { chunk } from "@/lib/utils/chunk";
+import {
+  EnrichedTidalTrack,
+  TidalAlbumSchema,
+  TidalArtistSchema,
+  TidalIdListResponseSchema,
+  TidalIdResponseSchema,
+  TidalTrack,
+  TidalTrackSchema,
+} from "./tidal.types";
 
 const API_URL = "https://openapi.tidal.com/v2/";
-
-type TidalTrack = {
-  id: string;
-  attributes: { title: string; isrc: string };
-  relationships: {
-    artists?: { data: { id: string, name: string }[] };
-    albums?: { data: { id: string, name: string }[] };
-  };
-};
+const MAX_TRACKS_PER_ADD = 20;
+const MAX_FILTER_VALUES = 20;
 
 export class Tidal implements IAudioProvider {
   playback(trackId: string): Promise<void> {
@@ -50,7 +54,7 @@ export class Tidal implements IAudioProvider {
       throw new Error("Tidal: Cannot find search results resource");
     }
 
-    const { data: searchResults } = await response.json();
+    const { data: searchResults } = TidalIdListResponseSchema.parse(await response.json());
 
     if (!searchResults?.[0]) return [];
 
@@ -72,8 +76,8 @@ export class Tidal implements IAudioProvider {
       throw new Error("Tidal: Cannot find search result tracks");
     }
 
-    const { data: tracks } = await trackLookupRes.json();
-    const trackIds: string[] = (tracks ?? []).map((track: { id: string }) => track.id);
+    const { data: tracks } = TidalIdListResponseSchema.parse(await trackLookupRes.json());
+    const trackIds = (tracks ?? []).map((track) => track.id);
 
     // Third call, get song as resources
     return this.getTracks("filter[id]", trackIds);
@@ -83,25 +87,9 @@ export class Tidal implements IAudioProvider {
   private async getTracks(filter: "filter[id]" | "filter[isrc]", values: string[]): Promise<TrackSearchResult[]> {
     if (!values.length) return [];
 
-    const token = await this.getToken();
-    const params = this.arrayParams(filter, values);
-    params.append("include", "albums");
-    params.append("include", "artists");
+    const tracksInfo = await this.fetchByFilter("tracks", filter, values, TidalTrackSchema, ["albums", "artists"]);
 
-    const tracksInfoRes = await fetch(`${API_URL}tracks?${params}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!tracksInfoRes.ok) {
-      throw new Error(`Tidal: Failed to get tracks by ${filter}`);
-    }
-
-    const { data: tracksInfo } = await tracksInfoRes.json();
-
-    if (!tracksInfo?.length) return [];
+    if (!tracksInfo.length) return [];
 
     // Song title, id and isrc set only, album and artist info fetched below
     const enrichedTracks = await this.enrichSongMetadata(tracksInfo);
@@ -123,22 +111,22 @@ export class Tidal implements IAudioProvider {
       body: JSON.stringify({
         data: {
           attributes: {
-            name: `Infinite Playlist spike ${new Date().toLocaleDateString()}`,
-            description: "Test created from mixtaped",
+            name: playlist.name,
+            description: playlist.description,
           },
           type: "playlists",
         },
       }),
     });
 
-    const {
-      data: {
-        id,
-        attributes: { name },
-      },
-    } = await response.json().catch((err) => console.error(err));
+    if (!response.ok) {
+      throw new Error(`Tidal: Failed to create playlist (${response.status})`);
+    }
 
-    return id;
+    const { data } = TidalIdResponseSchema.parse(await response.json());
+
+    await this.addTracks(data.id, playlist.trackIds);
+    return data.id;
   }
 
   async updatePlaylist(id: string, playlist: Playlist): Promise<string> {
@@ -186,47 +174,36 @@ export class Tidal implements IAudioProvider {
 
   async addTracks(playlistId: string, trackIds: string[]): Promise<void> {
     const token = await this.getToken();
-    const trackData = trackIds.map((id) => ({
-      id: id,
-      meta: {
-        addedAt: new Date(),
-      },
-      type: "tracks",
-    }));
 
-    const res = await fetch(`${API_URL}playlists/${playlistId}/relationships/items`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        data: trackData,
-        // meta: {
-        // positionBefore: "0",
-        // },
-      }),
-    });
+    for (const ids of chunk(trackIds, MAX_TRACKS_PER_ADD)) {
+      const res = await fetch(`${API_URL}playlists/${playlistId}/relationships/items`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          data: ids.map((id) => ({ id, type: "tracks", meta: { addedAt: new Date() } })),
+          // TODO handle positions for newly added tracks
+        }),
+      });
 
-    if (!res.ok) {
-      throw new Error("Failed to add tracks to tidal playlist");
+      if (!res.ok) {
+        throw new Error(`Tidal: Failed to add tracks to playlist (${res.status})`);
+      }
     }
-
-    return;
   }
 
-  private async enrichSongMetadata(tracksInfo: TidalTrack[]): Promise<TidalTrack[]> {
+  private async enrichSongMetadata(tracksInfo: TidalTrack[]): Promise<EnrichedTidalTrack[]> {
     const artistIds = this.getRelationshipIds(tracksInfo, "artists");
     const albumIds = this.getRelationshipIds(tracksInfo, "albums");
-
-    let enrichedTracks = tracksInfo;
 
     try {
       const getArtistsTask = this.getArtists(artistIds);
       const getAlbumsTask = this.getAlbums(albumIds);
 
       const [artists, albums] = await Promise.all([getArtistsTask, getAlbumsTask]);
-      enrichedTracks = tracksInfo.map((track) => ({
+      return tracksInfo.map((track) => ({
         ...track,
         relationships: this.enrichRelationships(
           track.relationships,
@@ -234,13 +211,10 @@ export class Tidal implements IAudioProvider {
           albums,
         ),
       }));
-
     } catch (error) {
       console.error("Error fetching artist or album info for tidal tracks");
       throw error;
     }
-
-    return enrichedTracks;
   }
 
   private getRelationshipIds(
@@ -259,7 +233,7 @@ export class Tidal implements IAudioProvider {
     relationships: TidalTrack["relationships"],
     artists: Record<string, string>,
     albums: Record<string, string>,
-  ): TidalTrack["relationships"] {
+  ): EnrichedTidalTrack["relationships"] {
     return {
       ...relationships,
       albums: {
@@ -279,8 +253,8 @@ export class Tidal implements IAudioProvider {
     };
   }
 
-  private mapResults(tracks: TidalTrack[]): TrackSearchResult[] {
-    return tracks.map((track: TidalTrack) => {
+  private mapResults(tracks: EnrichedTidalTrack[]): TrackSearchResult[] {
+    return tracks.map((track) => {
       const {
         relationships: {
           artists,
@@ -307,34 +281,18 @@ export class Tidal implements IAudioProvider {
     });
   };
 
-  // TODO return album id -> name mapping
   private async getAlbums (albumIds: string[]): Promise<Record<string, string>> {
     if (!albumIds.length) {
       console.warn("no album resources to fetch");
       return {};
     }
 
-    const token = await this.getToken();
-
-    const params = this.arrayParams("filter[id]", albumIds);
-
-    const albumsRes = await fetch(`${API_URL}albums?${params}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!albumsRes.ok) {
-      throw new Error("Failed to get albums for tidal lookup by albumIds")
-    }
-
-    const { data: albums } = await albumsRes.json();
+    const albums = await this.fetchByFilter("albums", "filter[id]", albumIds, TidalAlbumSchema);
     // TODO use SDK + type results
     return Object.fromEntries(
       albums.map((album) => [
         album.id,
-        album.attributes?.title,
+        album.attributes?.title ?? "",
       ]),
     );
   };
@@ -345,37 +303,54 @@ export class Tidal implements IAudioProvider {
       return {};
     }
 
-    const token = await this.getToken();
-
-    const params = this.arrayParams("filter[id]", artistIds);
-
-    const artistsRes = await fetch(`${API_URL}artists?${params}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!artistsRes.ok) {
-      throw new Error("Failed to get artists for tidal lookup by albumIds")
-    }
-
-    const { data: artists } = await artistsRes.json();
+    const artists = await this.fetchByFilter("artists", "filter[id]", artistIds, TidalArtistSchema);
     console.log(artists);
     // TODO use SDK + type results
     return Object.fromEntries(
       artists.map((artist) => [
         artist.id,
-        artist.attributes?.name,
+        artist.attributes?.name ?? "",
       ]),
     );
   };
 
   private getToken = () => fetchMusicAccessToken("tidal");
 
+  // Tidal caps array filters at MAX_FILTER_VALUES, so longer lists are fetched in chunks and merged
+  private async fetchByFilter<T extends z.ZodType>(
+    resource: string,
+    filter: string,
+    values: string[],
+    schema: T,
+    include: string[] = [],
+  ): Promise<z.infer<T>[]> {
+    const token = await this.getToken();
+    const results: z.infer<T>[] = [];
+
+    for (const valueChunk of chunk(values, MAX_FILTER_VALUES)) {
+      const params = this.arrayParams(filter, valueChunk);
+      include.forEach((relationship) => params.append("include", relationship));
+
+      const res = await fetch(`${API_URL}${resource}?${params}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!res.ok) {
+        throw new Error(`Tidal: Failed to get ${resource} by ${filter} (${res.status})`);
+      }
+
+      const { data } = z.object({ data: z.array(schema).optional() }).parse(await res.json());
+      results.push(...(data ?? []));
+    }
+
+    return results;
+  }
+
   // TIDAL's spec doesn't declare style/explode for array filters, so per the
   // OpenAPI default (form, explode=true) send repeated keys: filter[id]=a&filter[id]=b
-  // NOTE: max 20 values per filter
   private arrayParams(key: string, values: string[]): URLSearchParams {
     const params = new URLSearchParams();
     values.forEach((v) => params.append(key, v));

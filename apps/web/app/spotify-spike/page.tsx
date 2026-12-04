@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { AudioProviderFactory, CreatePlaylistRequest, TrackSearchResult } from "@/lib/services/providers";
+import { AudioProviderFactory, CreatePlaylistRequest, TrackSearchResult } from "@/lib/providers";
 
 const API_URL = "https://api.spotify.com/v1/";
 
