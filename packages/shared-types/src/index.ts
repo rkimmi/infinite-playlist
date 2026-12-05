@@ -22,8 +22,10 @@ export function toMusicProvider(authProvider: string | null | undefined): MusicP
   return AUTH_TO_MUSIC_PROVIDER[authProvider as AuthProvider] ?? null;
 }
 
-export function isLoginMusicProvider(provider: MusicProvider): boolean {
-  return Object.values(AUTH_TO_MUSIC_PROVIDER).includes(provider);
+/** The OAuth login provider that also grants music provider access */
+export function findOAuthProvider(musicProvider: MusicProvider): AuthProvider | null {
+  const entry = Object.entries(AUTH_TO_MUSIC_PROVIDER).find(([, music]) => music === musicProvider);
+  return entry ? (entry[0] as AuthProvider) : null;
 }
 
 export interface Track {

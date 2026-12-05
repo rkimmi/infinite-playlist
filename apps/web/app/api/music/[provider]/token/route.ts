@@ -1,5 +1,5 @@
 import { getMusicAccessToken, saveStoredToken } from "@infinite-playlist/auth";
-import { isLoginMusicProvider, MUSIC_PROVIDERS, MusicProvider } from "@infinite-playlist/shared-types";
+import { findOAuthProvider, MUSIC_PROVIDERS, MusicProvider } from "@infinite-playlist/shared-types";
 
 import { withSession } from "@/lib/api/with-session";
 
@@ -35,7 +35,7 @@ export const POST = withSession<Context>(async (request, session, { params }) =>
   if (!isMusicProvider(provider)) {
     return Response.json({ error: "Unknown provider" }, { status: 400 });
   }
-  if (isLoginMusicProvider(provider)) {
+  if (findOAuthProvider(provider)) {
     return Response.json({ error: "Provider token comes from its login account" }, { status: 400 });
   }
 

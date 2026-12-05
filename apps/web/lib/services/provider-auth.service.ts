@@ -1,4 +1,4 @@
-import type { MusicProvider } from "@infinite-playlist/shared-types";
+import { findOAuthProvider, type MusicProvider } from "@infinite-playlist/shared-types";
 
 import { authClient } from "@/lib/auth-client";
 import { AppleMusic } from "@/lib/providers/apple-music/apple-music";
@@ -11,20 +11,22 @@ export type ProviderAuthoriser = {
 };
 
 export function getProviderAuthoriser(provider: MusicProvider): ProviderAuthoriser {
+  const loginProvider = findOAuthProvider(provider);
+  if (loginProvider) {
+    return {
+      // Links music provider via OAuth, uses better-auth's linkSocial.
+      // Allows users to use the music provider as a login provider as well
+      authorise: async () => {
+        const { error } = await authClient.linkSocial({
+          provider: loginProvider,
+          callbackURL: window.location.pathname,
+        });
+        if (error) throw new Error(error.message);
+      },
+    };
+  }
+
   switch (provider) {
-    case "spotify":
-    case "tidal":
-      return {
-        // Links music provider via oauth, uses link social
-        // Allows users to use the music provider as a login provider as well
-        authorise: async () => {
-          const { error } = await authClient.linkSocial({
-            provider,
-            callbackURL: window.location.pathname,
-          });
-          if (error) throw new Error(error.message);
-        },
-      };
     case "apple_music": {
       const appleMusic = new AppleMusic();
       return {
@@ -41,5 +43,7 @@ export function getProviderAuthoriser(provider: MusicProvider): ProviderAuthoris
         },
       };
     }
+    default:
+      throw new Error(`No way to authorise ${provider}`);
   }
 }
