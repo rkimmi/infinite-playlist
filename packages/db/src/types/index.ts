@@ -31,3 +31,13 @@ export const playlistSchema = createSelectSchema(playlist)
     tracks: z.array(playlistTrackSchema),
   });
 export type Playlist = z.infer<typeof playlistSchema>;
+
+/** Returns null if the value isn't a valid playlist id. */
+export function parsePlaylistId(value: string): string | null {
+  return playlistSchema.shape.id.safeParse(value).data ?? null;
+}
+
+export const newPlaylistSchema = createSelectSchema(playlist, {
+  name: (name) => name.trim().min(1),
+}).omit(timestamps);
+export type NewPlaylist = z.infer<typeof newPlaylistSchema>;

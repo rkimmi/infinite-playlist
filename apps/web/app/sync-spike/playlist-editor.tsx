@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AudioProviderFactory,
@@ -11,14 +12,12 @@ import {
   ProviderAuthoriser,
 } from "@/lib/services/provider-auth.service";
 import { PlaylistSyncService } from "@/lib/services/playlist-sync.service";
-import type { PlaylistTrack } from "@infinite-playlist/db/types";
+import type { Playlist, PlaylistTrack } from "@infinite-playlist/db/types";
 import {
   MUSIC_PROVIDER_LABELS,
   MusicProvider,
 } from "@infinite-playlist/shared-types";
-import { usePersistedPlaylist } from "./use-persisted-playlist";
 import { ProviderPicker } from "./provider-picker";
-import { NewPlaylistForm } from "./new-playlist-form";
 import { TrackSearch } from "./track-search";
 
 const syncService = new PlaylistSyncService();
@@ -26,25 +25,27 @@ const syncService = new PlaylistSyncService();
 // The chosen provider, kept so it survives the OAuth redirect when authorising it
 const ACTIVE_PROVIDER_KEY = "sync-spike:provider";
 
-type CreatePlaylistProps = {
+type PlaylistEditorProps = {
+  initialPlaylist: Playlist;
   currentProvider: MusicProvider | null;
   authorisedProviders: MusicProvider[];
 };
 
-export default function CreatePlaylist({
+export default function PlaylistEditor({
+  initialPlaylist,
   currentProvider,
   authorisedProviders,
-}: CreatePlaylistProps) {
+}: PlaylistEditorProps) {
   const router = useRouter();
   const [log, setLog] = useState<string[]>([]);
   const say = (msg: string) =>
     setLog((prev) => [`${new Date().toLocaleTimeString()}  ${msg}`, ...prev]);
 
-  const [playlist, setPlaylist] = usePersistedPlaylist(say);
+  const [playlist, setPlaylist] = useState(initialPlaylist);
   const [results, setResults] = useState<TrackSearchResult[]>([]);
   const [busy, setBusy] = useState(false);
 
-  // A provider whose authoriser has been prepared, waiting for the user to continue.
+  // A provider whose authoriser is waiting for the user to continue.
   const [pendingAuth, setPendingAuth] = useState<{
     provider: MusicProvider;
     authoriser: ProviderAuthoriser;
@@ -117,22 +118,6 @@ export default function CreatePlaylist({
     });
   }
 
-  function createPlaylist(name: string, description: string) {
-    setPlaylist({
-      id: crypto.randomUUID(),
-      name,
-      description,
-      providers: [],
-      tracks: [],
-    });
-    say(`created playlist "${name}"`);
-  }
-
-  function clearPlaylist() {
-    setPlaylist(null);
-    say("cleared playlist");
-  }
-
   async function search(term: string) {
     if (!provider) return;
     try {
@@ -146,7 +131,6 @@ export default function CreatePlaylist({
   }
 
   function addTrack(result: TrackSearchResult) {
-    if (!playlist) return;
     const playlistTrack: PlaylistTrack = {
       id: crypto.randomUUID(),
       playlistId: playlist.id,
@@ -165,7 +149,6 @@ export default function CreatePlaylist({
   }
 
   function removeTrack(id: string) {
-    if (!playlist) return;
     const tracks = playlist.tracks
       .filter((t) => t.id !== id)
       .map((t, i) => ({ ...t, position: i }));
@@ -173,7 +156,7 @@ export default function CreatePlaylist({
   }
 
   function sync() {
-    if (!playlist || !activeProvider) return;
+    if (!activeProvider) return;
     const target = activeProvider;
     const label = MUSIC_PROVIDER_LABELS[target];
     void run(`sync to ${label} failed`, async () => {
@@ -192,16 +175,14 @@ export default function CreatePlaylist({
         );
       }
 
-      setPlaylist((prev) =>
-        prev && {
-          ...prev,
-          tracks,
-          providers: [
-            ...prev.providers.filter((p) => p.provider !== target),
-            { provider: target, providerPlaylistId: playlistId },
-          ],
-        },
-      );
+      setPlaylist((prev) => ({
+        ...prev,
+        tracks,
+        providers: [
+          ...prev.providers.filter((p) => p.provider !== target),
+          { provider: target, providerPlaylistId: playlistId },
+        ],
+      }));
       say(`synced to ${label} → playlist ${playlistId}`);
     });
   }
@@ -227,55 +208,47 @@ export default function CreatePlaylist({
         onContinue={continueAuthorise}
       />
 
-      {!playlist ? (
-        <NewPlaylistForm onCreate={createPlaylist} />
-      ) : (
-        <>
-          <section style={{ margin: "1rem 0" }}>
-            <h2 style={{ marginBottom: 0 }}>{playlist.name}</h2>
-              {playlist.description && <p>{playlist.description}</p>}
-              <p style={{ color: "#666", fontSize: 13 }}>
-                {playlist.tracks.length} tracks
-              </p>
-            <p style={{ color: "#666", fontSize: 13 }}>
-              synced to:{" "}
-              {playlist.providers
-                .map((p) => `${MUSIC_PROVIDER_LABELS[p.provider]} (${p.providerPlaylistId})`)
-                .join(", ") || "none"}
-            </p>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                onClick={sync}
-                disabled={busy || !activeLabel || !playlist.tracks.length}
-              >
-                Sync to {activeLabel ?? "provider"}
-              </button>
-              <button onClick={clearPlaylist} disabled={busy}>
-                Clear playlist
-              </button>
-            </div>
-          </section>
+      <section style={{ margin: "1rem 0" }}>
+        <h2 style={{ marginBottom: 0 }}>{playlist.name}</h2>
+          {playlist.description && <p>{playlist.description}</p>}
+          <p style={{ color: "#666", fontSize: 13 }}>
+            {playlist.tracks.length} tracks
+          </p>
+        <p style={{ color: "#666", fontSize: 13 }}>
+          synced to:{" "}
+          {playlist.providers
+            .map((p) => `${MUSIC_PROVIDER_LABELS[p.provider]} (${p.providerPlaylistId})`)
+            .join(", ") || "none"}
+        </p>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button
+            onClick={sync}
+            disabled={busy || !activeLabel || !playlist.tracks.length}
+          >
+            Sync to {activeLabel ?? "provider"}
+          </button>
+          <Link href="/sync-spike">All playlists</Link>
+        </div>
+      </section>
 
-          <ol>
-            {playlist.tracks.map((t) => (
-              <li key={t.id} style={{ margin: "6px 0" }}>
-                {t.track.artistName} — {t.track.name}{" "}
-                <span style={{ color: "#666", fontSize: 12 }}>
-                  [{Object.keys(t.track.providerIds).join(", ")}]
-                </span>{" "}
-                <button onClick={() => removeTrack(t.id)}>remove</button>
-              </li>
-            ))}
-          </ol>
+      <ol>
+        {playlist.tracks.map((t) => (
+          <li key={t.id} style={{ margin: "6px 0" }}>
+            {t.track.artistName} — {t.track.name}{" "}
+            <span style={{ color: "#666", fontSize: 12 }}>
+              [{Object.keys(t.track.providerIds).join(", ")}]
+            </span>{" "}
+            <button onClick={() => removeTrack(t.id)}>remove</button>
+          </li>
+        ))}
+      </ol>
 
-          <TrackSearch
-            providerLabel={activeLabel}
-            results={results}
-            onSearch={(term) => void search(term)}
-            onAdd={addTrack}
-          />
-        </>
-      )}
+      <TrackSearch
+        providerLabel={activeLabel}
+        results={results}
+        onSearch={(term) => void search(term)}
+        onAdd={addTrack}
+      />
 
       <h3>Log</h3>
       <pre
