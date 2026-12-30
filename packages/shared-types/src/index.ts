@@ -45,3 +45,6 @@ export interface Track {
 
 export const PLAYLIST_ROLES = ["owner", "maintainer", "spectator"] as const;
 export type PlaylistRole = (typeof PLAYLIST_ROLES)[number];
+
+/** Roles that can modify a playlist. */
+export const PLAYLIST_EDITOR_ROLES: PlaylistRole[] = ["owner", "maintainer"];

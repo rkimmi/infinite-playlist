@@ -32,12 +32,20 @@ export const playlistSchema = createSelectSchema(playlist)
   });
 export type Playlist = z.infer<typeof playlistSchema>;
 
-/** Returns null if the value isn't a valid playlist id. */
-export function parsePlaylistId(value: string): string | null {
-  return playlistSchema.shape.id.safeParse(value).data ?? null;
+/** Returns null if the value isn't a valid uuid. */
+export function parseUuid(value: string): string | null {
+  return z.uuid().safeParse(value).data ?? null;
 }
 
 export const newPlaylistSchema = createSelectSchema(playlist, {
   name: (name) => name.trim().min(1),
 }).omit(timestamps);
 export type NewPlaylist = z.infer<typeof newPlaylistSchema>;
+
+export const newPlaylistTrackSchema = playlistTrackSchema.pick({ id: true }).extend({
+  track: createSelectSchema(track, {
+    isrc: (isrc) => isrc.min(1),
+    providerIds: providerIdsSchema,
+  }).omit({ ...timestamps, id: true }),
+});
+export type NewPlaylistTrack = z.infer<typeof newPlaylistTrackSchema>;

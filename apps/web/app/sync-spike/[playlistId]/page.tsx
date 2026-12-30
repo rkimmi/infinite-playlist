@@ -1,6 +1,6 @@
 import { auth, listAuthorisedProviders } from "@infinite-playlist/auth";
 import { getPlaylist } from "@infinite-playlist/db/queries";
-import { parsePlaylistId } from "@infinite-playlist/db/types";
+import { parseUuid } from "@infinite-playlist/db/types";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 
@@ -17,7 +17,7 @@ export default async function PlaylistPage({ params }: PageProps) {
     redirect("/");
   }
 
-  const playlistId = parsePlaylistId((await params).playlistId);
+  const playlistId = parseUuid((await params).playlistId);
   const playlist = playlistId ? await getPlaylist(playlistId, session.user.id) : null;
   if (!playlist) notFound();
 

@@ -4,11 +4,12 @@ import { TrackSearchResult } from "@/lib/providers";
 type TrackSearchProps = {
   providerLabel: string | null;
   results: TrackSearchResult[];
+  busy: boolean;
   onSearch: (term: string) => void;
   onAdd: (result: TrackSearchResult) => void;
 };
 
-export function TrackSearch({ providerLabel, results, onSearch, onAdd }: TrackSearchProps) {
+export function TrackSearch({ providerLabel, results, busy, onSearch, onAdd }: TrackSearchProps) {
   const [term, setTerm] = useState("");
 
   return (
@@ -34,7 +35,9 @@ export function TrackSearch({ providerLabel, results, onSearch, onAdd }: TrackSe
         {results.map((song) => (
           <li key={song.id} style={{ margin: "6px 0" }}>
             {song.attributes.artistName} — {song.attributes.name}{" "}
-            <button onClick={() => onAdd(song)}>＋ add</button>
+            <button onClick={() => onAdd(song)} disabled={busy}>
+              ＋ add
+            </button>
           </li>
         ))}
       </ul>

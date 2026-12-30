@@ -1,15 +1,14 @@
+import { ConflictError } from "@infinite-playlist/db/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const queries = vi.hoisted(() => ({
-  createPlaylist: vi.fn(),
-  ConflictError: class extends Error {},
-}));
+const queries = vi.hoisted(() => ({ createPlaylist: vi.fn() }));
+const session = vi.hoisted(() => ({ user: { id: "signed-in-user" } }));
 
 vi.mock("@infinite-playlist/db/queries", () => queries);
 vi.mock("@/lib/api/with-session", () => ({
   withSession:
     (handler: (request: Request, session: unknown) => Promise<Response>) => (request: Request) =>
-      handler(request, { user: { id: "user-a" } }),
+      handler(request, session),
 }));
 
 import { POST } from "./route";
@@ -28,7 +27,7 @@ describe("POST /api/playlists", () => {
   it("passes the playlist and signed-in user to the query and returns the record", async () => {
     const res = await create(JSON.stringify({ ...playlist, name: " Mix " }));
 
-    expect(queries.createPlaylist).toHaveBeenCalledWith(playlist, "user-a");
+    expect(queries.createPlaylist).toHaveBeenCalledWith(playlist, session.user.id);
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual(playlist);
   });
@@ -45,7 +44,7 @@ describe("POST /api/playlists", () => {
   });
 
   it("returns a 409 on a conflict error", async () => {
-    queries.createPlaylist.mockRejectedValue(new queries.ConflictError());
+    queries.createPlaylist.mockRejectedValue(new ConflictError());
 
     expect((await create(JSON.stringify(playlist))).status).toBe(409);
   });

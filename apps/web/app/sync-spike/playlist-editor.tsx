@@ -12,7 +12,7 @@ import {
   ProviderAuthoriser,
 } from "@/lib/services/provider-auth.service";
 import { PlaylistSyncService } from "@/lib/services/playlist-sync.service";
-import type { Playlist, PlaylistTrack } from "@infinite-playlist/db/types";
+import type { NewPlaylistTrack, Playlist, PlaylistTrack } from "@infinite-playlist/db/types";
 import {
   MUSIC_PROVIDER_LABELS,
   MusicProvider,
@@ -131,28 +131,44 @@ export default function PlaylistEditor({
   }
 
   function addTrack(result: TrackSearchResult) {
-    const playlistTrack: PlaylistTrack = {
-      id: crypto.randomUUID(),
-      playlistId: playlist.id,
-      position: playlist.tracks.length,
-      track: {
+    const name = result.attributes.name;
+    void run(`adding "${name}" failed`, async () => {
+      // TODO handle idempotency: reuse this id when retrying a failed add, so the track isn't added twice
+      const newPlaylistTrack: NewPlaylistTrack = {
         id: crypto.randomUUID(),
-        isrc: result.isrc,
-        name: result.attributes.name,
-        artistName: result.attributes.artistName ?? "",
-        albumName: result.attributes.albumName ?? "",
-        providerIds: { [result.provider]: result.id },
-      },
-    };
-    setPlaylist({ ...playlist, tracks: [...playlist.tracks, playlistTrack] });
-    say(`＋ added "${result.attributes.name}"`);
+        track: {
+          isrc: result.isrc,
+          name,
+          artistName: result.attributes.artistName ?? "",
+          albumName: result.attributes.albumName ?? "",
+          providerIds: { [result.provider]: result.id },
+        },
+      };
+      const res = await fetch(`/api/playlists/${playlist.id}/tracks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newPlaylistTrack),
+      });
+      if (!res.ok) throw new Error(`request failed (${res.status})`);
+      const added = (await res.json()) as PlaylistTrack;
+      setPlaylist((prev) => ({
+        ...prev,
+        tracks: [...prev.tracks, added].sort((a, b) => a.position - b.position),
+      }));
+      say(`＋ added "${name}"`);
+    });
   }
 
-  function removeTrack(id: string) {
-    const tracks = playlist.tracks
-      .filter((t) => t.id !== id)
-      .map((t, i) => ({ ...t, position: i }));
-    setPlaylist({ ...playlist, tracks });
+  function removeTrack({ id, track }: PlaylistTrack) {
+    void run(`removing "${track.name}" failed`, async () => {
+      const res = await fetch(`/api/playlists/${playlist.id}/tracks/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`request failed (${res.status})`);
+      setPlaylist((prev) => ({
+        ...prev,
+        tracks: prev.tracks.filter((t) => t.id !== id).map((t, i) => ({ ...t, position: i })),
+      }));
+      say(`removed "${track.name}"`);
+    });
   }
 
   function sync() {
@@ -238,7 +254,9 @@ export default function PlaylistEditor({
             <span style={{ color: "#666", fontSize: 12 }}>
               [{Object.keys(t.track.providerIds).join(", ")}]
             </span>{" "}
-            <button onClick={() => removeTrack(t.id)}>remove</button>
+            <button onClick={() => removeTrack(t)} disabled={busy}>
+              remove
+            </button>
           </li>
         ))}
       </ol>
@@ -246,6 +264,7 @@ export default function PlaylistEditor({
       <TrackSearch
         providerLabel={activeLabel}
         results={results}
+        busy={busy}
         onSearch={(term) => void search(term)}
         onAdd={addTrack}
       />
