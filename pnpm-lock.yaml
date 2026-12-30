@@ -39,6 +39,9 @@ importers:
       '@infinite-playlist/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@infinite-playlist/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@infinite-playlist/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -110,15 +113,24 @@ importers:
 
   packages/db:
     dependencies:
+      '@infinite-playlist/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@types/pg@8.21.0)(kysely@0.29.5)(pg@8.23.0)
       drizzle-rollback:
         specifier: ^0.2.1
         version: 0.2.1(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@types/pg@8.21.0)(kysely@0.29.5)(pg@8.23.0))
+      drizzle-zod:
+        specifier: ^0.8.3
+        version: 0.8.3(drizzle-orm@0.45.2(@types/pg@8.21.0)(kysely@0.29.5)(pg@8.23.0))(zod@4.6.7)
       pg:
         specifier: ^8.22.0
         version: 8.23.0
+      zod:
+        specifier: ^4.4.3
+        version: 4.6.7
     devDependencies:
       '@types/pg':
         specifier: ^8.20.0
@@ -1562,6 +1574,12 @@ packages:
     peerDependencies:
       drizzle-kit: '>=0.21.0'
       drizzle-orm: '>=0.30.0'
+
+  drizzle-zod@0.8.3:
+    resolution: {integrity: sha512-66yVOuvGhKJnTdiqj1/Xaaz9/qzOdRJADpDa68enqS6g3t0kpNkwNYjUuaeXgZfO/UWuIM9HIhSlJ6C5ZraMww==}
+    peerDependencies:
+      drizzle-orm: '>=0.36.0'
+      zod: ^3.25.0 || ^4.0.0
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -3058,6 +3076,11 @@ snapshots:
       prompts: 2.4.2
     transitivePeerDependencies:
       - pg-native
+
+  drizzle-zod@0.8.3(drizzle-orm@0.45.2(@types/pg@8.21.0)(kysely@0.29.5)(pg@8.23.0))(zod@4.6.7):
+    dependencies:
+      drizzle-orm: 0.45.2(@types/pg@8.21.0)(kysely@0.29.5)(pg@8.23.0)
+      zod: 4.6.7
 
   es-module-lexer@2.3.2: {}
 

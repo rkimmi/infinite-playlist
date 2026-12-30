@@ -145,6 +145,10 @@ export async function mergeAccounts({
 
     await tx.update(session).set({ userId: keepUserId }).where(eq(session.userId, removeUserId));
 
+    // TODO move playlist_user rows to the kept user, keeping the higher role where both have access,
+    // and playlist_provider rows, so synced playlists keep their host.
+    // Until then, the delete below removes them.
+
     // Cascades to anything left behind: the dropped password login and authorisations
     await tx.delete(user).where(eq(user.id, removeUserId));
 

@@ -11,7 +11,7 @@ import {
   ProviderAuthoriser,
 } from "@/lib/services/provider-auth.service";
 import { PlaylistSyncService } from "@/lib/services/playlist-sync.service";
-import { PlaylistTrack } from "@/lib/types/playlist.types";
+import type { PlaylistTrack } from "@infinite-playlist/db/types";
 import {
   MUSIC_PROVIDER_LABELS,
   MusicProvider,
@@ -122,7 +122,7 @@ export default function CreatePlaylist({
       id: crypto.randomUUID(),
       name,
       description,
-      providerIds: {},
+      providers: [],
       tracks: [],
     });
     say(`created playlist "${name}"`);
@@ -149,7 +149,7 @@ export default function CreatePlaylist({
     if (!playlist) return;
     const playlistTrack: PlaylistTrack = {
       id: crypto.randomUUID(),
-      playlist_id: playlist.id,
+      playlistId: playlist.id,
       position: playlist.tracks.length,
       track: {
         id: crypto.randomUUID(),
@@ -196,7 +196,10 @@ export default function CreatePlaylist({
         prev && {
           ...prev,
           tracks,
-          providerIds: { ...prev.providerIds, [target]: playlistId },
+          providers: [
+            ...prev.providers.filter((p) => p.provider !== target),
+            { provider: target, providerPlaylistId: playlistId },
+          ],
         },
       );
       say(`synced to ${label} → playlist ${playlistId}`);
@@ -236,8 +239,8 @@ export default function CreatePlaylist({
               </p>
             <p style={{ color: "#666", fontSize: 13 }}>
               synced to:{" "}
-              {Object.entries(playlist.providerIds)
-                .map(([p, id]) => `${MUSIC_PROVIDER_LABELS[p as MusicProvider]} (${id})`)
+              {playlist.providers
+                .map((p) => `${MUSIC_PROVIDER_LABELS[p.provider]} (${p.providerPlaylistId})`)
                 .join(", ") || "none"}
             </p>
             <div style={{ display: "flex", gap: 8 }}>

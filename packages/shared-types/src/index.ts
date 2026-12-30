@@ -42,3 +42,6 @@ export interface Track {
   artist: string;
   durationMs: number;
 }
+
+export const PLAYLIST_ROLES = ["owner", "maintainer", "spectator"] as const;
+export type PlaylistRole = (typeof PLAYLIST_ROLES)[number];

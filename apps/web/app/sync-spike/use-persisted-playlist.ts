@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Playlist } from "@/lib/types/playlist.types";
+import type { Playlist } from "@infinite-playlist/db/types";
 
-const STORAGE_KEY = "sync-spike:playlist";
+const STORAGE_KEY = "sync-spike:playlist:v2";
 
 export function usePersistedPlaylist(say: (msg: string) => void) {
   const [playlist, setPlaylist] = useState<Playlist | null>(null);

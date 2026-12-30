@@ -1,5 +1,5 @@
 import type { MusicProvider } from "@infinite-playlist/shared-types";
-import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
+import type { Playlist, PlaylistTrack } from "@infinite-playlist/db/types";
 
 export type TrackSearchResult = {
   id: string;

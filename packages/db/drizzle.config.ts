@@ -10,7 +10,7 @@ export default defineConfig({
   schema: [
     "../auth/auth-schema.ts",
     "../auth/provider-auth-schema.ts",
-    "./src/schema.ts",
+    "./src/schemas/index.ts",
   ],
   out: "./drizzle",
   dbCredentials: {

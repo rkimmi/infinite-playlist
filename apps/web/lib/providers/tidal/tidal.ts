@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
+import type { Playlist, PlaylistTrack } from "@infinite-playlist/db/types";
 import { CreatePlaylistRequest, IAudioProvider, TrackSearchResult } from "../audio-provider.interface";
 import { fetchMusicAccessToken } from "../music-token";
 import { chunk } from "@/lib/utils/chunk";

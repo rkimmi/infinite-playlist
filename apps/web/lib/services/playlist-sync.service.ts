@@ -1,5 +1,5 @@
 import type { MusicProvider } from "@infinite-playlist/shared-types";
-import { Playlist, PlaylistTrack } from "@/lib/types/playlist.types";
+import type { Playlist, PlaylistTrack } from "@infinite-playlist/db/types";
 import { AudioProviderFactory, CreatePlaylistRequest } from "@/lib/providers";
 
 export type SyncResult = {
@@ -10,7 +10,7 @@ export type SyncResult = {
 
 export class PlaylistSyncService {
   async syncPlaylist(playlist: Playlist, provider: MusicProvider): Promise<SyncResult> {
-    return !playlist.providerIds[provider]
+    return !playlist.providers.some(p => p.provider === provider)
       ? await this.createPlaylist(playlist, provider)
       : await this.updatePlaylist(playlist, provider)
   }
