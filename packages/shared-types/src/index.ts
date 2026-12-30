@@ -10,6 +10,13 @@ export const MUSIC_PROVIDER_LABELS: Record<MusicProvider, string> = {
 export const AUTH_PROVIDERS = ["credential", "apple", "spotify", "tidal"] as const;
 export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
 
+export const AUTH_PROVIDER_LABELS: Record<AuthProvider, string> = {
+  credential: "Email",
+  apple: "Apple",
+  spotify: "Spotify",
+  tidal: "Tidal",
+};
+
 /**
  * Login providers that also grant music library access.
  */

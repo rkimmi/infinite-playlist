@@ -1,4 +1,5 @@
 import { and, eq, inArray, notInArray } from "drizzle-orm";
+import type { BetterAuthOptions } from "better-auth";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 
 import { db } from "@infinite-playlist/db";
@@ -9,33 +10,70 @@ import { providerAuthorisation } from "./provider-auth-schema";
 
 export const ACCOUNT_MERGE_TOKEN_TTL_MS = 10 * 60 * 1000;
 
-type AccountMergeTokenData = { keepUserId: string; expiresAt: number };
+export const ACCOUNT_MERGE_COOKIE = "account_merge";
+
+type AccountMergeUsers = { keepUserId: string; removeUserId: string };
+type AccountMergeTokenData = AccountMergeUsers & { expiresAt: number };
+
+type ValidateUserInfo = NonNullable<NonNullable<BetterAuthOptions["user"]>["validateUserInfo"]>;
 
 /**
- * Creates an account merge token: the id of the user to keep when merging accounts, and an expiry,
+ * Creates an account merge token: the users to keep and remove when merging accounts, and an expiry,
  * encrypted with the auth secret.
  */
-export async function encryptAccountMergeToken(keepUserId: string): Promise<string> {
+export async function encryptAccountMergeToken(users: AccountMergeUsers): Promise<string> {
   const { secretConfig } = await auth.$context;
-  const data: AccountMergeTokenData = { keepUserId, expiresAt: Date.now() + ACCOUNT_MERGE_TOKEN_TTL_MS };
+  const data: AccountMergeTokenData = { ...users, expiresAt: Date.now() + ACCOUNT_MERGE_TOKEN_TTL_MS };
   return symmetricEncrypt({ key: secretConfig, data: JSON.stringify(data) });
 }
 
 /**
- * Decrypts a token made by `encryptAccountMergeToken` and returns the id of the user to keep.
+ * Decrypts a token made by `encryptAccountMergeToken` and returns the users to keep and remove.
  * Returns null if it has expired, or if it can't be decrypted because it was edited.
  */
-export async function decryptAccountMergeToken(token: string): Promise<string | null> {
+export async function decryptAccountMergeToken(token: string): Promise<AccountMergeUsers | null> {
   const { secretConfig } = await auth.$context;
   try {
     const data = JSON.parse(
       await symmetricDecrypt({ key: secretConfig, data: token }),
     ) as AccountMergeTokenData;
-    return data.expiresAt > Date.now() ? data.keepUserId : null;
+    if (data.expiresAt <= Date.now()) return null;
+    return { keepUserId: data.keepUserId, removeUserId: data.removeUserId };
   } catch {
     return null;
   }
 }
+
+export const setAccountMergeCookie: ValidateUserInfo = async (data, ctx) => {
+  const { action, oauth } = data.source;
+  if (action !== "link-account" || !oauth) return;
+
+  try {
+    const { providerId, profile } = oauth;
+    const provider = ctx.context.socialProviders.find((p) => p.id === providerId);
+    const keepUserId = data.user.id;
+    if (!provider || !profile || typeof keepUserId !== "string") return;
+
+    const accountId = String(await provider.accountSubject({ profile, tokens: {} }));
+    const [owner] = await db
+      .select({ userId: account.userId })
+      .from(account)
+      .where(and(eq(account.providerId, providerId), eq(account.accountId, accountId)))
+      .limit(1);
+    if (!owner || owner.userId === keepUserId) return;
+
+    const token = await encryptAccountMergeToken({ keepUserId, removeUserId: owner.userId });
+    ctx.setCookie(ACCOUNT_MERGE_COOKIE, token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: ACCOUNT_MERGE_TOKEN_TTL_MS / 1000,
+    });
+  } catch (err) {
+    ctx.context.logger.error("recording account merge conflict failed", err);
+  }
+};
 
 /**
  * In one transaction, moves the removed user's logins, music provider authorisations and

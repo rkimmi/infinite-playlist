@@ -1,92 +1,65 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
-  ACCOUNT_MERGE_TOKEN_TTL_MS: 10 * 60 * 1000,
-  encryptAccountMergeToken: vi.fn(),
   decryptAccountMergeToken: vi.fn(),
   mergeAccounts: vi.fn(),
 }));
 const cookie = vi.hoisted(() => ({
-  setAccountMergeCookie: vi.fn(),
   readAccountMergeCookie: vi.fn(),
   clearAccountMergeCookie: vi.fn(),
 }));
-const signedIn = vi.hoisted(() => ({ userId: "user-a", createdAt: new Date() }));
 
 vi.mock("@infinite-playlist/auth", () => auth);
 vi.mock("@/lib/account/account-merge-cookie", () => cookie);
 vi.mock("@/lib/api/with-session", () => ({
   withSession:
     (handler: (request: Request, session: unknown) => Promise<Response>) => (request: Request) =>
-      handler(request, {
-        user: { id: signedIn.userId },
-        session: { createdAt: signedIn.createdAt },
-      }),
+      handler(request, { user: { id: "user-b" } }),
 }));
 
-import { GET } from "./route";
+import { POST } from "./route";
 
-function complete(returnTo = "/page") {
-  const url = `http://localhost/api/account/merge?${new URLSearchParams({ returnTo })}`;
-  return GET(new Request(url), undefined);
-}
+const merge = () => POST(new Request("http://localhost/api/account/merge", { method: "POST" }), undefined);
 
-describe("GET /api/account/merge", () => {
+describe("POST /api/account/merge", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    signedIn.createdAt = new Date();
     cookie.readAccountMergeCookie.mockResolvedValue("token");
-    auth.decryptAccountMergeToken.mockResolvedValue("user-b");
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    auth.decryptAccountMergeToken.mockResolvedValue({ keepUserId: "user-b", removeUserId: "user-a" });
   });
 
-  it("merges the signed-in user into the user from the cookie, then returns to returnTo", async () => {
-    const res = await complete();
+  it("merges the provider's user into the signed-in user and clears the cookie", async () => {
+    const res = await merge();
 
     expect(auth.mergeAccounts).toHaveBeenCalledWith({ keepUserId: "user-b", removeUserId: "user-a" });
     expect(cookie.clearAccountMergeCookie).toHaveBeenCalled();
-    expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/page");
+    expect(res.status).toBe(204);
   });
 
-  it("fails without merging when there is no cookie", async () => {
+  it("refuses without a cookie", async () => {
     cookie.readAccountMergeCookie.mockResolvedValue(null);
 
-    const res = await complete();
+    const res = await merge();
 
     expect(auth.mergeAccounts).not.toHaveBeenCalled();
-    expect(res.headers.get("Location")).toBe("/page?error=account_merge_failed");
+    expect(res.status).toBe(409);
   });
 
-  it("fails without merging when the token is expired or edited", async () => {
+  it("refuses when the token is expired or edited", async () => {
     auth.decryptAccountMergeToken.mockResolvedValue(null);
 
-    const res = await complete();
+    const res = await merge();
 
     expect(auth.mergeAccounts).not.toHaveBeenCalled();
-    expect(res.headers.get("Location")).toBe("/page?error=account_merge_failed");
+    expect(res.status).toBe(409);
   });
 
-  it("fails without merging when the sign-in is older than the token's lifetime", async () => {
-    signedIn.createdAt = new Date(Date.now() - auth.ACCOUNT_MERGE_TOKEN_TTL_MS - 1000);
+  it("refuses when the cookie was made for a different signed-in user", async () => {
+    auth.decryptAccountMergeToken.mockResolvedValue({ keepUserId: "user-c", removeUserId: "user-a" });
 
-    const res = await complete();
+    const res = await merge();
 
     expect(auth.mergeAccounts).not.toHaveBeenCalled();
-    expect(res.headers.get("Location")).toBe("/page?error=account_merge_failed");
-  });
-
-  it("fails when the merge throws", async () => {
-    auth.mergeAccounts.mockRejectedValue(new Error("Account to merge no longer exists"));
-
-    const res = await complete();
-
-    expect(res.headers.get("Location")).toBe("/page?error=account_merge_failed");
-  });
-
-  it.each(["//banana.com", "https://evil-banana.com", "evil-banana"])("only returns within the app (%s)", async (returnTo) => {
-    const res = await complete(returnTo);
-
-    expect(res.headers.get("Location")).toBe("/");
+    expect(res.status).toBe(409);
   });
 });

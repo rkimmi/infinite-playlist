@@ -8,5 +8,5 @@ export {
   encryptAccountMergeToken,
   decryptAccountMergeToken,
   mergeAccounts,
-  ACCOUNT_MERGE_TOKEN_TTL_MS,
+  ACCOUNT_MERGE_COOKIE,
 } from "./account-merge";

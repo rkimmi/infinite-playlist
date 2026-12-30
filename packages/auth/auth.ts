@@ -8,6 +8,7 @@ import { db } from "@infinite-playlist/db";
 
 import * as schema from "./auth-schema";
 import { authoriseFromLoginAccount } from "./provider-auth";
+import { setAccountMergeCookie } from "./account-merge";
 
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
@@ -35,6 +36,9 @@ export const auth = betterAuth({
       trustedProviders: ["apple", "spotify", "tidal"],
       allowDifferentEmails: true,
     },
+  },
+  user: {
+    validateUserInfo: setAccountMergeCookie,
   },
   databaseHooks: {
     account: {

@@ -4,6 +4,8 @@ import {
   MusicProvider,
 } from "@infinite-playlist/shared-types";
 
+import { AccountMergeModal } from "@/components";
+
 type ProviderPickerProps = {
   activeProvider: MusicProvider | null;
   authorisedProviders: MusicProvider[];
@@ -46,6 +48,7 @@ export function ProviderPicker({
           Continue to authorise {MUSIC_PROVIDER_LABELS[pendingProvider]}
         </button>
       )}
+      <AccountMergeModal />
     </section>
   );
 }

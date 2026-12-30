@@ -55,6 +55,29 @@ Authorising an additional music provider that doubles as a login provider re-use
 The token stays on the `account` row, and better-auth refreshes it when it expires.
 
 Note: There is no current UI support to disconnect a user's provider/remove a row from the `provider_authorisation` table. The authorisation tokens (encrypted) do expire, however. 
+
+### Merging accounts: When the login is registered to another user
+
+If the user authorises Spotify or Tidal (using OAuth) but those providers are used as a login provider for another user account, `linkSocial` fails and the user is offered to merge accounts. 
+When the link fails, better-auth's `validateUserInfo` hook sets an encrypted `account_merge` cookie naming both users. Merging moves the other user's logins, authorisations and sessions onto the signed-in user, then deletes the other user.
+
+```mermaid
+flowchart TD
+    Authorise["Logged-in user authorises a music provider that is also a login provider, e.g;Spotify/Tidal"] --> Owned{"Login already<br/>belongs to another user?"}
+    Owned -->|no| Authorised(["Login method added to the user<br/>and music provider authorised"])
+    Owned -->|yes| Prompt["Merge accounts? modal"]
+    Prompt -->|Not now| Unchanged(["Still signed in as yourself,<br/>provider not linked"])
+    Prompt -->|Merge accounts| Merge["POST /api/account/merge<br/>merges the provider's user into this one"]
+    Merge -->|success| Merged(["Accounts merged"])
+    Merge -->|failure| Failed(["Error shown in the Merge accounts modal,<br/>nothing changed"])
+```
+
+`AccountMergeModal` opens when the page URL has `merge_provider=<provider>&error=account_already_linked_to_different_user`, which `linkSocial` redirects to on the conflict. To see it without going through a provider, open e.g. `/sync-spike?merge_provider=spotify&error=account_already_linked_to_different_user`.
+
+## Unlinking providers
+
+Not yet supported.
+
 ## Providers registered by user, after login:
 
 For providers whose OAuth login doesn't grant music access, provider authorisation must be created through `POST /api/music/:provider/token`. This endpoint handles creating `provider_authorisation` entries for the user with `token_source: stored`, and writes the encrypted token to `stored_token` directly. Currently this flow serves only Apple Music. 
