@@ -72,7 +72,7 @@ flowchart TD
     Merge -->|failure| Failed(["Error shown in the Merge accounts modal,<br/>nothing changed"])
 ```
 
-`AccountMergeModal` opens when the page URL has `merge_provider=<provider>&error=account_already_linked_to_different_user`, which `linkSocial` redirects to on the conflict. To see it without going through a provider, open e.g. `/sync-spike?merge_provider=spotify&error=account_already_linked_to_different_user`.
+When linking fails, `linkSocial` redirects back to the page with `link_provider=<provider>&error=<code>`, and `ProviderLinkModal` opens the merge prompt for `account_already_linked_to_different_user`, or a "Couldn't connect" modal with the reason for any other error. To see a modal without going through a provider, open e.g. `/sync-spike?link_provider=spotify&error=account_already_linked_to_different_user`.
 
 ## Unlinking providers
 

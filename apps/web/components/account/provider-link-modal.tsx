@@ -4,18 +4,44 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AUTH_PROVIDER_LABELS, type AuthProvider } from "@infinite-playlist/shared-types";
 
-import { readAccountMergeOffer } from "@/lib/account/errors";
+import { readProviderLinkError } from "@/lib/account/errors";
 import { mergeAccount } from "@/lib/services/provider-auth.service";
 import Modal from "../modal";
 
-export default function AccountMergeModal() {
+export default function ProviderLinkModal() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const close = () => router.replace(pathname);
 
-  const provider = readAccountMergeOffer(params);
-  return provider ? <MergePrompt provider={provider} onClose={close} /> : null;
+  const linkError = readProviderLinkError(params);
+  switch (linkError?.kind) {
+    case "merge":
+      return <MergePrompt provider={linkError.provider} onClose={close} />;
+    case "failed":
+      return <LinkFailed provider={linkError.provider} reason={linkError.reason} onClose={close} />;
+    default:
+      return null;
+  }
+}
+
+function LinkFailed({
+  provider,
+  reason,
+  onClose,
+}: {
+  provider: AuthProvider;
+  reason: string;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title={`Couldn't connect ${AUTH_PROVIDER_LABELS[provider]}`} onClose={onClose}>
+      <p>{reason}</p>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <button onClick={onClose}>Close</button>
+      </div>
+    </Modal>
+  );
 }
 
 function MergePrompt({ provider, onClose }: { provider: AuthProvider; onClose: () => void }) {

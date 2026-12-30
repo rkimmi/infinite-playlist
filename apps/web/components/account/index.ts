@@ -1,1 +1,1 @@
-export { default as AccountMergeModal } from "./account-merge-modal";
+export { default as ProviderLinkModal } from "./provider-link-modal";

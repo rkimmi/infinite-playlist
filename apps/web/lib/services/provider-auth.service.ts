@@ -2,7 +2,7 @@ import { findOAuthProvider, type MusicProvider } from "@infinite-playlist/shared
 
 import { authClient } from "@/lib/auth-client";
 import { AppleMusic } from "@/lib/providers/apple-music/apple-music";
-import { ACCOUNT_MERGE_PROVIDER_PARAM } from "@/lib/account/errors";
+import { PROVIDER_LINK_PARAM } from "@/lib/account/errors";
 
 export type ProviderAuthoriser = {
   /* Loads whatever is needed to authorise the music provider */
@@ -21,7 +21,7 @@ export function getProviderAuthoriser(provider: MusicProvider): ProviderAuthoris
         const { error } = await authClient.linkSocial({
           provider: loginProvider,
           callbackURL: window.location.pathname,
-          errorCallbackURL: `${window.location.pathname}?${ACCOUNT_MERGE_PROVIDER_PARAM}=${loginProvider}`,
+          errorCallbackURL: `${window.location.pathname}?${PROVIDER_LINK_PARAM}=${loginProvider}`,
         });
         if (error) throw new Error(error.message);
       },
